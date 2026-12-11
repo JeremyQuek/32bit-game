@@ -132,7 +132,7 @@ void print_board(shape_t *shape){
                 printf("──");
             }
             else if (i-1>=shape_pos.y && i-1<shape_pos.y+shape->height && j-1>=shape_pos.x && j-1<shape_pos.x+shape->width) {
-                shape->mat[i-1-shape_pos.y][j-1-shape_pos.x] ? print_colour(shape->colour) : printf("  ");
+                shape->mat[i-1-shape_pos.y][j-1-shape_pos.x] ? print_colour(shape->colour) : printf(". ");
             } else {
                 printf(". ");
             }

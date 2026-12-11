@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "shapes.h"
+#include "unicode_art.h"
 #include "music.h"
 
 typedef struct cell {
@@ -18,36 +19,41 @@ typedef struct point {
     int y;
 } point_t;
 
-const int W = 22;
+const int W = 20;
 const int H = 30;
 
 cell_t board[H][W];
-uint64_t game_tick; 
 
 shape_t shape;
-point_t shape_pos = {.x=0, .y=0};
+point_t shape_pos;
 _Atomic char user_input = ' ';
 
-int tick_speed;
 int drop_amount;
-int collision_counter;
 int collision_timer;
 int gravity_timer;
 int gravity_penalty;
 int gravity_penalty_time;
 int clear_timer;
+int score = 0;
+uint64_t game_tick=0; 
+int tick_speed=1000;
+int collision_counter=0;
+int clear_points[4] = {40,100,300,1200};
 
-int tick();
+const char* clear_screen = "\033[2J\033[H";
+
+int run_game();
+void print_screen(shape_t *shape);
 
 int main(int argc, char** argv){
     init_sounds();
     system("stty -icanon -echo");
     while (1) {
-        int resume = tick();
-        if (!resume) break;
+        int exit = run_game();
+        if (exit) break;
     }
     system("stty sane");
-    printf("\033[2J\033[H");
+    printf("%s", clear_screen);
     return 0;
 }
 
@@ -60,26 +66,26 @@ void init_game(char difficulty) {
         drop_amount = 1;
         collision_timer = 80;
         gravity_timer = 80;
-        gravity_penalty = 10;
-        gravity_penalty_time = 1500;
+        gravity_penalty = 5;
+        gravity_penalty_time = 6000;
     } else if (difficulty=='1') {
         drop_amount = 2;
         collision_timer = 50;
         gravity_timer = 50;
-        gravity_penalty = 10;
-        gravity_penalty_time = 1000;
+        gravity_penalty = 5;
+        gravity_penalty_time = 3000;
     } else if (difficulty=='2') {
         drop_amount = 2;
-        collision_timer = 25;
-        gravity_timer = 30;
-        gravity_penalty = 10;
-        gravity_penalty_time = 500;
+        collision_timer = 35;
+        gravity_timer = 35;
+        gravity_penalty = 5;
+        gravity_penalty_time = 3000;
     } else if (difficulty=='3') {
         drop_amount = 2;
-        collision_timer = 20;
-        gravity_timer = 20;
-        gravity_penalty = 10;
-        gravity_penalty_time = 100;
+        collision_timer = 25;
+        gravity_timer = 25;
+        gravity_penalty = 5;
+        gravity_penalty_time = 3000;
     }
 
     for (int i=0;i<H; i++) {
@@ -98,8 +104,9 @@ int is_game_over() {
     return 0;
 }
 
-int bottom_cleared_levels() {
-    int clear = 0;
+void bottom_cleared_levels(int* level, int *cleared) {
+    int found =0;
+    int cleared_levels = 0;
     for (int i=H-1;i>-1;i--) {
         int is_full = 1;
         for (int j=0;j<W;j++) {
@@ -108,16 +115,34 @@ int bottom_cleared_levels() {
                 break;      
             }
         }
-        if (!is_full) {
+
+        if (is_full) {
+            if (!found) {
+                *level = i;
+                found = 1;
+            }
+            cleared_levels++;
+        } else if (found) {
             break;
         }
-        clear++;
     }
-    return clear;
+    *cleared = cleared_levels;
 }
 
-int shift_board(int cleared) {
-    for (int i=H-1-cleared;i>-1;i--) {
+void animate_clearing(int level, int cleared) {
+    for (int j=0;j<W/2;j++) {
+        for (int i = level - cleared + 1; i <= level; i++) {
+            board[i][W/2-1-j].value=0;
+            board[i][W/2+j].value=0;
+        }
+        print_screen(&shape);
+        usleep(20000);
+    }
+}
+
+int shift_board(int level, int cleared) {
+    animate_clearing(level, cleared);
+    for (int i=level-cleared;i>-1;i--) {
         for (int j=0;j<W;j++) {
             board[i + cleared][j] = board[i][j];    
         }
@@ -225,36 +250,29 @@ int smart_rotate(shape_t *shape) {
     return 1;
 }
 
-int print_colour(enum Colours colour) {
-    static const char *ansi[] = {
-        [RED]    = "\x1b[38;5;196m",
-        [GREEN]  = "\x1b[38;5;46m",
-        [BLUE]   = "\x1b[38;5;21m",
-        [YELLOW] = "\x1b[38;5;226m",
-        [ORANGE] = "\x1b[38;5;208m",
-        [PURPLE] = "\x1b[38;5;129m",
-        [WHITE]  = "\x1b[38;5;15m",
-        [BLACk]  = "\x1b[38;5;16m",
-    };
-    return printf("%s██\x1b[0m", ansi[colour]);
+int print_colour_boxes(enum Colours colour) {
+    return printf("%s", boxes[colour]);
+}
+
+void print_score_line(int score, int line) {
+    char buf[16];
+    snprintf(buf, sizeof buf, "%d", score);
+    static const char *rainbow[5] = {"\033[31m", "\033[33m", "\033[32m", "\033[36m", "\033[35m"};
+    const char *c = rainbow[line];
+    if (line == 0) {
+        printf("%s╔═══════╗\033[0m", c);
+    } else if (line == 4) {
+        printf("%s╚═══════╝\033[0m", c);
+    } else {
+        int row = line - 1;
+        printf("%s║\033[0m %s %s║\033[0m  ", c, row == 1 ? "\033[1mSCORE\033[0m" : "     ", c);
+        for (char *p = buf; *p; p++) printf("%s ", digits[*p - '0'][row]);
+    }
 }
 
 void print_screen(shape_t *shape){
-    printf("\033[2J\033[H");
-    printf(
-    "=============================================\n\n"
-    "████████╗███████╗████████╗██████╗ ██╗███████╗\n"
-    "╚══██╔══╝██╔════╝╚══██╔══╝██╔══██╗██║██╔════╝\n"
-    "   ██║   █████╗     ██║   ██████╔╝██║███████╗\n"
-    "   ██║   ██╔══╝     ██║   ██╔══██╗██║╚════██║\n"
-    "   ██║   ███████╗   ██║   ██║  ██║██║███████║\n"
-    "   ╚═╝   ╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝╚══════╝\n\n"
-    "=============================================\n\n"
-    );
-    
-    printf("Shape Pos: (%d, %d)\n", shape_pos.x, shape_pos.y);
-    printf("Move the shape around with A,S,D!\n\n");
-
+    printf("%s", clear_screen);
+    printf("%s", title_card);
     for (int i = 0;i<H+2; i ++) {
         for (int j = 0;j<W+2;j++) {
         
@@ -278,24 +296,38 @@ void print_screen(shape_t *shape){
             }
             else if (i-1>=shape_pos.y && i-1<shape_pos.y+shape->height && j-1>=shape_pos.x && j-1<shape_pos.x+shape->width) {
                 if (shape->mat[i-1-shape_pos.y][j-1-shape_pos.x]) {
-                    print_colour(shape->colour);
+                    print_colour_boxes(shape->colour);
                 } else {
-                    board[i-1][j-1].value==0 ? printf(". ") : print_colour(board[i-1][j-1].colour);
+                    board[i-1][j-1].value==0 ? printf(". ") : print_colour_boxes(board[i-1][j-1].colour);
                 }
             } else {
-                board[i-1][j-1].value==0 ? printf(". ") : print_colour(board[i-1][j-1].colour);
+                board[i-1][j-1].value==0 ? printf(". ") : print_colour_boxes(board[i-1][j-1].colour);
             }
+        }
+        if (i >= H - 3) {
+            printf("  ");
+            print_score_line(score, i - (H - 3));
         }
         printf("\n");
     }
-
-    printf("\n\nPress q to exit, r to rotate, and z to return to menu\n");
+    printf("Shape Pos: (%d, %d)\n", shape_pos.x, shape_pos.y);
+    printf("Move the shape around with ←,↓,→!\n\n");
+    printf("Press q to exit, r to rotate, and z to return to menu\n");
     return;
 }
 
 void *get_input(void *arg) {
-    char c;
-    while (scanf(" %c", &c) == 1) {
+    int c;
+    while ((c = getchar()) != EOF) {
+        if (c == '\033') {
+            if (getchar() != '[') continue;
+            switch (getchar()) {
+                case 'B': c = 's'; break;
+                case 'C': c = 'd'; break;
+                case 'D': c = 'a'; break;
+                default: continue;
+            }
+        }
         switch (c) {
             case 'a':
             case 's':
@@ -313,24 +345,129 @@ void *get_input(void *arg) {
     return NULL;
 }
 
-int tick() {
+int tick(int *exit) {
+    // 1) apply user input
+    switch (atomic_exchange(&user_input, ' ')) {
+        case 'a':
+            if (can_place(&shape, shape_pos.x-1, shape_pos.y)) shape_pos.x--;
+            break;
+
+        case 's':
+            if (can_place(&shape, shape_pos.x, shape_pos.y+drop_amount)){
+                shape_pos.y+=drop_amount;  
+            } else if (can_place(&shape, shape_pos.x, shape_pos.y+1)){
+                shape_pos.y+=1;  
+            } 
+            break;
+
+        case 'd':
+            if (can_place(&shape, shape_pos.x+1, shape_pos.y))shape_pos.x++;
+            break;
+
+        case 'r': {
+            int ok = smart_rotate(&shape);
+            if (ok != 1) { *exit = 1; return 0; }
+            play_sound(SFX_ROTATE);
+            break;
+        }
+
+        case 'q': *exit = 1; return 0;
+        case 'z': return 0;
+        default: break;
+    }
+    print_screen(&shape);
+
+    // 2) apply gravity
+    if (game_tick%gravity_timer==0) {
+        if (can_place(&shape, shape_pos.x, shape_pos.y+drop_amount)){
+            shape_pos.y+=drop_amount;  
+        } else if (can_place(&shape, shape_pos.x, shape_pos.y+1)){
+            shape_pos.y+=1;  
+        } 
+    }
+
+    print_screen(&shape);
+
+    // 3) updated board if collision
+    if (detect_collision()) {
+        collision_counter++;
+    } else {
+        collision_counter =0;
+    }
+     
+    if (collision_counter>0 && collision_counter>=collision_timer) {
+        update_board();
+        reset_shape();
+        play_sound(SFX_LAND);
+    }
+
+    // 4) shift board
+    int clear_level, cleared;
+    bottom_cleared_levels(&clear_level, &cleared);
+    if (cleared>0) {
+        score+=(H-clear_level)* clear_points[cleared-1];
+        play_sound(SFX_CLEAR);
+        shift_board(clear_level, cleared);
+    }
+
+    // 5) check if over
+    if (is_game_over()) {
+        play_sound(SFX_GAMEOVER);
+        return 0;
+    }
+
+    // 6) update gravity timer 
+    if (game_tick%gravity_penalty_time==0 && gravity_timer > gravity_penalty) {
+        gravity_timer-=gravity_penalty;
+        if (gravity_timer<15) {
+            gravity_timer=15;
+        }
+        set_music_speed(gravity_timer);
+    }
+
+    usleep(tick_speed);  //100 fps
+    game_tick++;
+    return 1;
+}
+
+int run_game() {
+    //main menu
     char c;
     while(1) {
-        printf("\033[2J\033[H");
-        printf(
-            "=============================================\n\n"
-            "████████╗███████╗████████╗██████╗ ██╗███████╗\n"
-            "╚══██╔══╝██╔════╝╚══██╔══╝██╔══██╗██║██╔════╝\n"
-            "   ██║   █████╗     ██║   ██████╔╝██║███████╗\n"
-            "   ██║   ██╔══╝     ██║   ██╔══██╗██║╚════██║\n"
-            "   ██║   ███████╗   ██║   ██║  ██║██║███████║\n"
-            "   ╚═╝   ╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝╚══════╝\n\n"
-            "=============================================\n\n"
-            );
-        printf("Select Your Option\n");
+        printf("%s", clear_screen);
+        printf("%s", title_card);
+        for (int i = 0;i<H+2; i ++) {
+            for (int j = 0;j<W+2;j++) {
+            
+                if (i==0 && j==0) {
+                    printf("┌");
+                } 
+                else if (i==0 && j==W+1) {
+                    printf("┐");
+                }
+                else if (i==H+1 && j==0) {
+                    printf("└");
+                }
+                else if (i==H+1 && j==W+1) {
+                    printf("┘");
+                }
+                else if (j==0 || j==W+1) {
+                    printf("│");
+                } 
+                else if (i==0 || i==H+1) {
+                    printf("──");
+                }
+                else {
+                    printf(". ");
+                }
+                
+            }
+            printf("\n");
+        }
+        printf("\nSelect Your Difficulty\n");
         printf("0: Easy, 1: Medium, 2: Hard, 3: Extreme, 4: Shape Previewer, q: exit\n");
 
-        if (scanf(" %c", &c) != 1 || c == 'q') { return 0;}   
+        if (scanf(" %c", &c) != 1 || c == 'q') {return 1;}   
 
         if (c == '4') {
             system("./out/previewer");
@@ -347,7 +484,7 @@ int tick() {
 
     fflush(stdout);
 
-    int resume = 1;
+    int exit = 0;
     reset_shape();
     init_game(c);
     pthread_t tid;
@@ -355,86 +492,7 @@ int tick() {
     set_music_speed(gravity_timer);
     start_music();
 
-    while (1) {
-        //apply user input
-        switch (atomic_exchange(&user_input, ' ')) {
-            case 'a':
-                if (can_place(&shape, shape_pos.x-1, shape_pos.y)) shape_pos.x--;
-                break;
-
-            case 's':
-                if (can_place(&shape, shape_pos.x, shape_pos.y+drop_amount)){
-                    shape_pos.y+=drop_amount;  
-                } else if (can_place(&shape, shape_pos.x, shape_pos.y+1)){
-                    shape_pos.y+=1;  
-                } 
-                break;
-
-            case 'd':
-                if (can_place(&shape, shape_pos.x+1, shape_pos.y))shape_pos.x++;
-                break;
-
-            case 'r': {
-                int ok = smart_rotate(&shape);
-                if (ok != 1) { resume = 0; goto cleanup; }
-                play_sound(SFX_ROTATE);
-                break;
-            }
-
-            case 'q': resume = 0; goto cleanup;
-            case 'z': goto cleanup;
-            default: break;
-        }
-        print_screen(&shape);
-
-        //apply gravity
-        if (game_tick%gravity_timer==0) {
-            if (can_place(&shape, shape_pos.x, shape_pos.y+drop_amount)){
-                shape_pos.y+=drop_amount;  
-            } else if (can_place(&shape, shape_pos.x, shape_pos.y+1)){
-                shape_pos.y+=1;  
-            } 
-        }
-
-        print_screen(&shape);
-
-        // updated board if collision
-        if (detect_collision()) {
-            collision_counter++;
-        } else {
-            collision_counter =0;
-        }
-         
-        if (collision_counter>0 && collision_counter>=collision_timer) {
-            update_board();
-            reset_shape();
-            play_sound(SFX_LAND);
-        }
-
-        // shift board
-        int cleared = bottom_cleared_levels();
-        if (cleared > 0) play_sound(SFX_CLEAR);
-        shift_board(cleared);
-        print_screen(&shape);
-
-        //check if over
-        if (is_game_over()) {
-            play_sound(SFX_GAMEOVER);
-            goto cleanup;
-        }
-
-        //update gravity timer 
-        if (game_tick%gravity_penalty_time==0 && gravity_timer > gravity_penalty) {
-            gravity_timer-=gravity_penalty;
-            if (gravity_timer<5) {
-                gravity_timer=5;
-            }
-            set_music_speed(gravity_timer);
-        }
-
-        usleep(tick_speed);  //100 fps
-        game_tick++;
-    }
+    while (tick(&exit));
 
     cleanup:
         stop_music();
@@ -444,5 +502,5 @@ int tick() {
             free(shape.mat[i]);
         }
         free(shape.mat);
-    return resume;
+    return exit;
 }

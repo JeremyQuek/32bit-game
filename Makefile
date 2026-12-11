@@ -1,11 +1,20 @@
-tetris: 
-	gcc previewer.c shapes.c -o out/previewer && gcc tetris.c shapes.c music.c -v -o out/game && ./out/game        
+GAME := $(word 2,$(MAKECMDGOALS))
 
-previewer: 
-	gcc previewer.c shapes.c -v -o out/previewer
+.PHONY: build run build-tetris build-breakout tetris breakout
 
-rotater:
-	gcc rotater.c shapes.c -v -o out/rotater
+build: build-$(GAME)
 
-clean:
-	rm -f ./out/game
+run: build-$(GAME)
+	./out/$(GAME)
+
+build-tetris:
+	mkdir -p out
+	gcc tetris/previewer.c tetris/shapes.c -o out/previewer
+	gcc tetris/tetris.c tetris/shapes.c tetris/music.c -o out/tetris
+
+build-breakout:
+	mkdir -p out
+	gcc breakout/breakout.c breakout/cells.c breakout/music.c -Wall -Wextra -o out/breakout
+
+tetris breakout:
+	@:

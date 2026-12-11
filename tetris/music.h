@@ -7,7 +7,14 @@
 #define SFX_CLEAR    "/tmp/tetris_clear.wav"
 #define SFX_GAMEOVER "/tmp/tetris_gameover.wav"
 
+typedef struct note {
+    int midi;
+    double beats;
+} note_t;
+
+int write_wav(const char *path, const note_t *notes, int n, double beat_sec, double amp);
 void init_sounds();
+void load_music(const char *path, const note_t *notes, int n, double beat_sec);
 void play_sound(const char *path);
 void start_music();
 void stop_music();
