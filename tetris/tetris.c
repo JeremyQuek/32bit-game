@@ -46,6 +46,7 @@ int run_game();
 void print_screen(shape_t *shape);
 
 int main(int argc, char** argv){
+    setvbuf(stdout, NULL, _IOFBF, 1 << 17);   // 128KB: whole frame = 1 write()
     init_sounds();
     system("stty -icanon -echo");
     while (1) {
@@ -313,6 +314,7 @@ void print_screen(shape_t *shape){
     printf("Shape Pos: (%d, %d)\n", shape_pos.x, shape_pos.y);
     printf("Move the shape around with ←,↓,→!\n\n");
     printf("Press q to exit, r to rotate, and z to return to menu\n");
+    fflush(stdout);
     return;
 }
 
@@ -467,6 +469,7 @@ int run_game() {
         printf("\nSelect Your Difficulty\n");
         printf("0: Easy, 1: Medium, 2: Hard, 3: Extreme, 4: Shape Previewer, q: exit\n");
 
+        fflush(stdout);
         if (scanf(" %c", &c) != 1 || c == 'q') {return 1;}   
 
         if (c == '4') {

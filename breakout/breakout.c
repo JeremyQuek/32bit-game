@@ -132,6 +132,7 @@ int tick() {
 
 void setup() {
     srand(time(NULL));
+    setvbuf(stdout, NULL, _IOFBF, 1 << 17);   // 128KB: whole frame = 1 write()
     pthread_t tid;
     pthread_create(&tid, NULL, get_input, NULL);
     init_breakout_sounds();
@@ -323,6 +324,7 @@ void render_game(ball_t balls[], int ball_count) {
     }
     printf("\nMove the slider with ←,→!\n");
     printf("Press q to exit, z to return to main menu\n");
+    fflush(stdout);
 }
 
 void calculate_next_pos(int angle, double speed, double *y, double *x) {
