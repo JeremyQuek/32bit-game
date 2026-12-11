@@ -9,7 +9,7 @@ A bunch of terminal based games that I handmade from scratch in C. AI was used t
 
 <div align="center">
   <h3>Tetris</h3>
-  <img src="asset/img1.png" alt="Game preview" width="600">
+  <img src="asset/img.png" alt="Game preview" width="600">
   <h3>Breakout</h3>
   <img src="asset/img2.png" alt="Game preview" width="600">
   <br/><br/>
