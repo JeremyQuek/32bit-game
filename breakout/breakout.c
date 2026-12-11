@@ -84,7 +84,7 @@ void update_bounce_angle(ball_t *ball, enum CollisionType collision_type);
 int is_slider(int r, int c);
 int is_occupied(int r, int c);
 int detect_slider_collision(ball_t *ball);
-void update_slider_angle(ball_t *ball, int c);
+void update_ball_angle_slider(ball_t *ball, int c);
 void get_adj_cell(ball_t *ball, int adj[3][2]);
 int can_break(const ball_t *ball, int r, int c);
 
@@ -365,7 +365,7 @@ int detect_slider_collision(ball_t *ball) {
     return 0;
 }
 
-void update_slider_angle(ball_t *ball, int c) {
+void update_ball_angle_slider(ball_t *ball, int c) {
     int hit = c - slider.start_x;
     if (hit < 0) hit = 0;
     if (hit > slider.length-1) hit = slider.length-1;
@@ -396,7 +396,7 @@ void update_slider_angle(ball_t *ball, int c) {
  * | LEFT           | TOP          |    3     |  ( 1, 1)  |  θ               |     -      |
  * +----------------+--------------+----------+-----------+------------------+------------+
  */
-void update_bounce_angle(ball_t *ball, enum CollisionType collision_type) {
+void get_bounce_angle(ball_t *ball, enum CollisionType collision_type) {
     int q = ball->angle / 90;
     int normalized_angle = ball->angle %90;
     int mirrored_angle = (ball->angle+180) %360;
@@ -444,11 +444,11 @@ void get_adj_cell(ball_t *ball, int adj[3][2]) {
 void update_ball_angle(ball_t *ball, int hit_h, int hit_v, int hit_d) {
     if (ball->bounce_tolerance < 0) {
         if (hit_d || (hit_h && hit_v)) {
-            update_bounce_angle(ball, DIAGONAL);
+            get_bounce_angle(ball, DIAGONAL);
         } else if (hit_h) {
-            update_bounce_angle(ball, SIDE);
+            get_bounce_angle(ball, SIDE);
         } else if (hit_v) {
-            update_bounce_angle(ball, TOP);
+            get_bounce_angle(ball, TOP);
         }
         ball->bounce_tolerance = ball->penetration;
     }
@@ -461,7 +461,7 @@ int is_occupied(int r, int c) {
 int travel_ball(ball_t *ball) {
     // breakout slider reflection
     if (detect_slider_collision(ball)) {
-        update_slider_angle(ball, ball->c);
+        update_ball_angle_slider(ball, ball->c);
     } else {
         int adj[3][2];
         get_adj_cell(ball, adj);
@@ -503,7 +503,7 @@ int travel_ball(ball_t *ball) {
         update_ball_angle(ball, 0, 0, 1);
     } else if (is_slider(r_hypo,c_hypo)) {
         clipped = 1;
-        update_slider_angle(ball, c_hypo);
+        update_ball_angle_slider(ball, c_hypo);
     }
 
     if (clipped) {
