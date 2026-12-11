@@ -26,16 +26,3 @@ make run tetris       # builds, then starts Tetris
 make build breakout   # builds out/breakout
 make run breakout     # builds, then starts Breakout
 ```
-
-## Project layout
-
-```
-Makefile            root build: make build|run tetris|breakout
-tetris/             Tetris source, shape previewer and music
-breakout/           Breakout source
-  breakout.c        game loop, physics, rendering, input
-  cells.c / .h      brick types and damage
-  levels.h          level maps
-  music.c / .h      Breakout tune and sound effects
-  unicode_art.h     title, game over and menu art
-```
