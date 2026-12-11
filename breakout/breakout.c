@@ -13,12 +13,12 @@
 #define MAX_SPEED 1
 #define STARTING_BALL_COUNT 5
 #define MAX_BALL_COUNT 16
-#define START_PENETRATION 2
+#define START_PENETRATION 1
 
 const int W=70,H=50;
 cell_t screen[H][W];
 
-const int quadrant[4][2] = {
+const int quadrant_delta[4][2] = {
     {1,-1},
     {-1,-1},
     {-1,1},
@@ -30,7 +30,6 @@ enum CollisionType {
     TOP, 
     DIAGONAL,
     NONE,
-    WALL,
 };
 
 typedef struct ball {
@@ -52,12 +51,6 @@ typedef struct slider {
     int start_x;
     int y;
 } slider_t;
-
-typedef struct {
-    int r;
-    int c;
-    int collide;
-} collide_info_t;
 
 ball_t balls[16];
 int alive_balls = STARTING_BALL_COUNT;
@@ -84,16 +77,13 @@ void reveal_board();
 
 void init_ball(ball_t *ball);
 int travel_ball(ball_t *ball);
-void update_board(collide_info_t collide_info[]);
 void calculate_next_pos(int angle, double speed, double *y, double *x);
 void update_bounce_angle(ball_t *ball, enum CollisionType collision_type);
+void update_ball_angle(ball_t *ball, int hit_h, int hit_v, int hit_d);
 
-int detect_box_collision(int r, int c);
-int detect_wall_collision(int r, int c);
+int can_break(const ball_t *ball, int r, int c);
+void get_adj_cell(ball_t *ball, int adj[3][2]);
 int detect_slider_collision(ball_t *ball);
-int detect_collision(ball_t *ball, int dr, int dc);
-enum CollisionType detect_bounced_surface(ball_t *ball, collide_info_t collide_info[]);
-enum CollisionType collision_mechanic(int collide_side, int collide_top, int collide_diagonal);
 
 int main(void) {
     setup();
@@ -349,23 +339,10 @@ void calculate_next_pos(int angle, double speed, double *y, double *x) {
     double dy = (q%2==0) ? sin(rad) * speed : cos(rad) * speed;
     double dx = (q%2==0) ? cos(rad) * speed : sin(rad) * speed;
 
-    *y += dy * quadrant[q][1];
-    *x += dx * quadrant[q][0];
+    *y += dy * quadrant_delta[q][1];
+    *x += dx * quadrant_delta[q][0];
 }
 
-int detect_wall_collision(int r, int c) {
-    return (r<0 || c<0 || c>W-1) ? 1: 0;
-}
-int detect_box_collision(int r, int c) {
-    return (screen[r][c].type!=E.type) ? 1:0;
-}
-int detect_collision(ball_t *ball, int dr, int dc) {
-    int r2 = ball->r + dr, c2 = ball->c + dc;
-    if (r2<0 || r2>H-1 || c2<0 || c2>W-1) {
-
-    }
-    return (detect_wall_collision(r2,c2) || detect_box_collision(r2,c2)) ? 1: 0;
-}
 
 int detect_slider_collision(ball_t *ball) {
     static const int adj[4][2] = {
@@ -382,48 +359,6 @@ int detect_slider_collision(ball_t *ball) {
     return 0;
 }
 
-
-enum CollisionType collision_mechanic(int collide_side, int collide_top, int collide_diagonal) {
-    if (collide_top && collide_side) return DIAGONAL;
-    if (collide_side) return SIDE;
-    if (collide_top) return TOP;
-    if (collide_diagonal) return DIAGONAL;
-    return NONE;
-}
-enum CollisionType detect_bounced_surface(ball_t *ball, collide_info_t collide_info[]) {
-    int q = ball->angle / 90;
-    int collide_side =0, collide_top = 0, collide_diagonal =0;
-    if (q==0) {
-        collide_top = detect_collision(ball, -1, 0);
-        collide_info[0] = (collide_info_t) {.r = ball->r-1, .c =ball->c+0, .collide = collide_top};
-        collide_side = detect_collision(ball, 0, 1);
-        collide_info[1] = (collide_info_t) {.r = ball->r+0, .c =ball->c+1, .collide = collide_side};
-        collide_diagonal = detect_collision(ball, -1, 1);
-        collide_info[2] = (collide_info_t) {.r = ball->r-1, .c =ball->c+1, .collide = collide_diagonal};
-    } else if (q==1) {
-        collide_top = detect_collision(ball, -1, 0);
-        collide_info[0] = (collide_info_t) {.r = ball->r-1, .c =ball->c+0, .collide = collide_top};
-        collide_side = detect_collision(ball, 0, -1);
-        collide_info[1] = (collide_info_t) {.r = ball->r+0, .c =ball->c-1, .collide = collide_side};
-        collide_diagonal = detect_collision(ball, -1, -1);
-        collide_info[2] = (collide_info_t) {.r = ball->r-1, .c =ball->c-1, .collide = collide_diagonal};
-    } else if (q==2) {
-        collide_top = detect_collision(ball, 1, 0);
-        collide_info[0] = (collide_info_t) {.r = ball->r+1, .c =ball->c+0, .collide = collide_top};
-        collide_side = detect_collision(ball, 0, -1);
-        collide_info[1] = (collide_info_t) {.r = ball->r+0, .c =ball->c-1, .collide = collide_side};
-        collide_diagonal = detect_collision(ball, 1, -1);
-        collide_info[2] = (collide_info_t) {.r = ball->r+1, .c =ball->c-1, .collide = collide_diagonal};
-    } else if (q==3) {
-        collide_top = detect_collision(ball, 1, 0);
-        collide_info[0] = (collide_info_t) {.r = ball->r+1, .c =ball->c+0, .collide = collide_top};
-        collide_side = detect_collision(ball, 0, 1);
-        collide_info[1] = (collide_info_t) {.r = ball->r+0, .c =ball->c+1, .collide = collide_side};
-        collide_diagonal = detect_collision(ball, 1, 1);
-        collide_info[2] = (collide_info_t) {.r = ball->r+1, .c =ball->c+1, .collide = collide_diagonal};
-    }
-    return collision_mechanic(collide_side, collide_top, collide_diagonal);
-}
 
 /*
  * COLLISION TABLE
@@ -468,6 +403,44 @@ void update_bounce_angle(ball_t *ball, enum CollisionType collision_type) {
     }
 }
 
+int can_break(const ball_t *ball, int r, int c) {
+    if (r<0 || r>H-1 || c<0 || c>W-1) return 0;
+    return (screen[r][c].type!=WL.type && screen[r][c].hardness<=ball->power) ? 1: 0;
+}
+
+// adj[0] = side (H), adj[1] = top (V), adj[2] = diagonal (D), each {r, c}
+void get_adj_cell(ball_t *ball, int adj[3][2]) {
+    int q = ball->angle / 90;
+    int dc = quadrant_delta[q][0], dr = quadrant_delta[q][1];
+    int pos[3][2] = {
+        {ball->r,      ball->c + dc},   
+        {ball->r + dr, ball->c},        
+        {ball->r + dr, ball->c + dc},  
+    };
+
+    for (int i=0;i<3;i++) {
+        adj[i][0] = pos[i][0];
+        adj[i][1] = pos[i][1];
+    }
+}
+
+void update_ball_angle(ball_t *ball, int hit_h, int hit_v, int hit_d) {
+    if (ball->bounce_tolerance < 0) {
+        if (hit_d || (hit_h && hit_v)) {
+            update_bounce_angle(ball, DIAGONAL);
+        } else if (hit_h) {
+            update_bounce_angle(ball, SIDE);
+        } else if (hit_v) {
+            update_bounce_angle(ball, TOP);
+        }
+        ball->bounce_tolerance = ball->penetration;
+    }
+}
+
+int is_occupied(int r, int c) {
+    return (r>=0 && c>=0 && c<=W-1 && screen[r][c].type==E.type) ? 0:1;
+}
+
 int travel_ball(ball_t *ball) {
     // breakout slider reflection
     if (detect_slider_collision(ball)) {
@@ -475,61 +448,64 @@ int travel_ball(ball_t *ball) {
         if (hit < 0) hit = 0;
         if (hit > slider.length-1) hit = slider.length-1;
 
-        int a = 150 - (hit * 120) / (slider.length - 1);   // left edge 150 → right edge 30
+        int a = 150 - (hit * 120) / (slider.length - 1);   
         if (a == 90) a = (ball->angle / 90 == 3) ? 75 : 105;
-        a += rand() % 11 - 5;   // ±5° nudge so balls hitting the same spot don't merge
+        a += rand() % 11 - 5; 
         ball->angle = a;
-
     } else {
-        collide_info_t collide_info[3] = {{}, {}, {}};
-        enum CollisionType collision_type = detect_bounced_surface(ball, collide_info);
+        int adj[3][2];
+        get_adj_cell(ball, adj);
+        int hit[2] = {0,0};
 
-        if (collision_type!=NONE) {
-            // first cell actually hit; off the board counts as the outer wall
-            int i = 0;
-            while (!collide_info[i].collide) i++;
-            int r = collide_info[i].r, c = collide_info[i].c;
-            int hit_wall = r<0 || r>H-1 || c<0 || c>W-1 || screen[r][c].type==WL.type;
-
-            if (hit_wall) {
-                update_bounce_angle(ball, collision_type);
-            } else {
-                int hp = screen[r][c].health;
-                int dmg = hp < ball->bounce_tolerance ? hp : ball->bounce_tolerance;
-                for (int k=0;k<dmg;k++) update_board(collide_info);
-                ball->bounce_tolerance -= dmg;
-                if (ball->bounce_tolerance == 0) {
-                    update_bounce_angle(ball, collision_type);
-                    ball->bounce_tolerance = ball->penetration;
+        for (int i=0;i<2;i++) {
+            int r = adj[i][0], c = adj[i][1];
+            if (is_occupied(r,c)){
+                hit[i] = 1;
+                if (!can_break(ball, r, c)) ball->bounce_tolerance = -1;
+                else {
+                    cell_t *cell = &screen[r][c];
+                    int deficit = cell->health < ball->penetration ? cell->health : ball->penetration;
+                    ball->bounce_tolerance -= deficit;
+                    for (int k=0;k<deficit;k++) update_cell(cell);
+                    play_sound(SFX_BREAK);
+                    }
                 }
             }
-        }
+        update_ball_angle(ball, hit[0], hit[1], 0);
     }
 
-    double y_actl = ball->y, x_actl = ball->x;
-    calculate_next_pos(ball->angle, ball->speed, &y_actl, &x_actl);
+    // clip detection
+    double y_hypo = ball->y, x_hypo = ball->x;
+    calculate_next_pos(ball->angle, ball->speed, &y_hypo, &x_hypo);
 
-    int r_actl = round(y_actl), c_actl = round(x_actl);
-    ball->y = y_actl;
-    ball->x = x_actl;
-    ball->r = r_actl;
-    ball->c = c_actl;
+    int r_hypo = round(y_hypo), c_hypo = round(x_hypo);
+    int clipped = is_occupied(r_hypo,c_hypo);
+    if (clipped) {
+        if (!can_break(ball, r_hypo, c_hypo)) ball->bounce_tolerance = -1;
+        else {
+            cell_t *cell = &screen[r_hypo][c_hypo];
+            int deficit = cell->health < ball->penetration ? cell->health : ball->penetration;
+            ball->bounce_tolerance -= deficit;
+            for (int k=0;k<deficit;k++) update_cell(cell);
+            play_sound(SFX_BREAK);
+        }
+        update_ball_angle(ball, 0, 0, 1);
+
+        y_hypo = ball->y;
+        x_hypo = ball->x;
+        calculate_next_pos(ball->angle, ball->speed, &y_hypo, &x_hypo);
+        r_hypo = round(y_hypo);
+        c_hypo = round(x_hypo);
+    } 
+
+    int clipped_again= is_occupied(r_hypo,c_hypo);
+    if (!clipped_again) {
+        ball->y = y_hypo;
+        ball->x = x_hypo;
+        ball->r = r_hypo;
+        ball->c = c_hypo;
+    }
     return 1;
-}
-
-// prefer to break side, then top, then diagonal
-void update_board(collide_info_t collide_info[]) {
-    for (int i=0;i<3;i++) {
-        int r = collide_info[i].r, c = collide_info[i].c;
-        if (collide_info[i].collide==1) {
-            if (r<0 || r>H-1 || c<0 || c>W-1) return; 
-            else {
-                if (screen[r][c].type!=E.type) play_sound(SFX_BREAK);
-                update_cell(&screen[r][c]);
-            }
-            break;
-        }
-    }
 }
 
 void *get_input(void *arg) {
