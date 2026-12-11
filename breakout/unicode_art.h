@@ -29,7 +29,7 @@ const char *over_box_top =
 const char *over_box_bottom =
     "╰────────────────────────────────────────────────────────────────────────╯\n";
 
-const char *start_prompt = "▶  PRESS 1-5 TO CHOOSE A LEVEL ◀";
+const char *start_prompt = "▶  PRESS 0-9 TO CHOOSE A LEVEL ◀";
 
 const char *retry_prompt = "▶  PRESS Z FOR MENU  ◀";
 

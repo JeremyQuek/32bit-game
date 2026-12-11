@@ -46,7 +46,7 @@ int run_game();
 void print_screen(shape_t *shape);
 
 int main(int argc, char** argv){
-    setvbuf(stdout, NULL, _IOFBF, 1 << 17);   // 128KB: whole frame = 1 write()
+    setvbuf(stdout, NULL, _IOFBF, 1 << 17);
     init_sounds();
     system("stty -icanon -echo");
     while (1) {

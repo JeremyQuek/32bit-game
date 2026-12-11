@@ -65,6 +65,7 @@ const int slider_length = 8;
 slider_t slider = {.length = slider_length, .start_x = W/2-slider_length/2, .y = H-3};
 _Atomic char user_input = ' ';
 const char* ansi_clear_sequence = "\033[2J\033[H";
+int reveal_diag = 1 << 30;
 
 int tick();
 void setup();
@@ -79,6 +80,7 @@ void init_board(int level);
 void print_menu_line(int inner, const char *color, const char *text);
 void *get_input(void *arg);
 void render_game(ball_t balls[], int ball_count);
+void reveal_board();
 
 void init_ball(ball_t *ball);
 int travel_ball(ball_t *ball);
@@ -132,7 +134,7 @@ int tick() {
 
 void setup() {
     srand(time(NULL));
-    setvbuf(stdout, NULL, _IOFBF, 1 << 17);   // 128KB: whole frame = 1 write()
+    setvbuf(stdout, NULL, _IOFBF, 1 << 17);
     pthread_t tid;
     pthread_create(&tid, NULL, get_input, NULL);
     init_breakout_sounds();
@@ -171,6 +173,8 @@ void init_board(int level) {
 }
 
 void print_title_card() {
+    static int phase = 0;
+    phase++;
     int row = 0, col = 0;
     for (const char *p = title; *p; p++) {
         unsigned char c = (unsigned char)*p;
@@ -178,7 +182,7 @@ void print_title_card() {
             row++;
             col = 0;
         } else if ((c & 0xC0) != 0x80) {
-            double h = (col + row * 2) * 0.12;
+            double h = (col + row * 2) * 0.12 - phase * 0.15;
             int r = (int)(127 * sin(h) + 128);
             int g = (int)(127 * sin(h + 2.094) + 128);
             int b = (int)(127 * sin(h + 4.189) + 128);
@@ -196,8 +200,8 @@ void game_engine() {
             render_main_menu();
             char key = atomic_exchange(&user_input, ' ');
             if (key == 'q') return;
-            if (key>='1' && key<='5') {
-                init_board(key - '1');
+            if (key>='0' && key<='9') {
+                init_board(key - '0');
                 break;
             }
         }
@@ -207,6 +211,7 @@ void game_engine() {
             // fan the balls out evenly so they don't start stacked on one cell
             balls[i].angle = 30 + i * 120 / (alive_balls > 1 ? alive_balls - 1 : 1);
         }
+        reveal_board();
         while (1) {
             int status = tick();
             if (status==-1) return;
@@ -303,7 +308,8 @@ void render_game(ball_t balls[], int ball_count) {
     print_title_card();
     for (int i = 0;i<H+2; i ++) {
         for (int j = 0;j<W+2;j++) {
-            if (i==0 && j==0) printf("┌");
+            if (i + j > reveal_diag) printf(j==0 || j==W+1 ? " " : "  ");
+            else if (i==0 && j==0) printf("┌");
             else if (i==0 && j==W+1) printf("┐");
             else if (i==H+1 && j==0) printf("└");
             else if (i==H+1 && j==W+1) printf("┘");
@@ -325,6 +331,14 @@ void render_game(ball_t balls[], int ball_count) {
     printf("\nMove the slider with ←,→!\n");
     printf("Press q to exit, z to return to main menu\n");
     fflush(stdout);
+}
+
+void reveal_board() {
+    for (reveal_diag = 0; reveal_diag <= H + W + 2; reveal_diag++) {
+        clear_screen();
+        render_game(balls, alive_balls);
+        usleep(8000);
+    }
 }
 
 void calculate_next_pos(int angle, double speed, double *y, double *x) {
@@ -539,11 +553,7 @@ void *get_input(void *arg) {
             else continue;
         }
         switch (c) {
-            case '1':
-            case '2':
-            case '3':
-            case '4':
-            case '5':
+            case '0' ... '9':
             case 'a':
             case 'd':
                 atomic_store(&user_input, c);
