@@ -11,7 +11,7 @@
 #include "levels.h"
 
 #define MAX_SPEED 1
-#define STARTING_BALL_COUNT 5
+#define STARTING_BALL_COUNT 1
 #define MAX_BALL_COUNT 16
 #define START_PENETRATION 1
 
@@ -66,24 +66,27 @@ void teardown();
 void game_engine();
 
 void clear_screen();
+void reveal_board();
 void print_title_card();
 void render_game_over();
 void render_main_menu();
 void init_board(int level);
-void print_menu_line(int inner, const char *color, const char *text);
 void *get_input(void *arg);
 void render_game(ball_t balls[], int ball_count);
-void reveal_board();
+void print_menu_line(int inner, const char *color, const char *text);
 
 void init_ball(ball_t *ball);
 int travel_ball(ball_t *ball);
+void update_ball_angle(ball_t *ball, int hit_h, int hit_v, int hit_d);
 void calculate_next_pos(int angle, double speed, double *y, double *x);
 void update_bounce_angle(ball_t *ball, enum CollisionType collision_type);
-void update_ball_angle(ball_t *ball, int hit_h, int hit_v, int hit_d);
 
-int can_break(const ball_t *ball, int r, int c);
-void get_adj_cell(ball_t *ball, int adj[3][2]);
+int is_slider(int r, int c);
+int is_occupied(int r, int c);
 int detect_slider_collision(ball_t *ball);
+void update_slider_angle(ball_t *ball, int c);
+void get_adj_cell(ball_t *ball, int adj[3][2]);
+int can_break(const ball_t *ball, int r, int c);
 
 int main(void) {
     setup();
@@ -142,7 +145,7 @@ void teardown() {
 }
 
 void init_ball(ball_t *ball) {
-    ball->y = H - 2;
+    ball->y = H - 4;
     ball->x = W / 2;
     ball->r = (int)ball->y;
     ball->c = (int)ball->x;
@@ -344,6 +347,10 @@ void calculate_next_pos(int angle, double speed, double *y, double *x) {
 }
 
 
+int is_slider(int r, int c) {
+    return (r==slider.y && c>=slider.start_x && c<slider.start_x+slider.length) ? 1:0;
+}
+
 int detect_slider_collision(ball_t *ball) {
     static const int adj[4][2] = {
         {0,1},
@@ -352,11 +359,21 @@ int detect_slider_collision(ball_t *ball) {
         {0,-1},
     };
 
-    for (int k=0;k<3;k++) {
-        int r2 = ball->r +adj[k][1], c2 = ball->c +adj[k][0];
-        if (r2==slider.y && c2>=slider.start_x && c2<slider.start_x+slider.length) return 1;
+    for (int k=0;k<4;k++) {
+        if (is_slider(ball->r +adj[k][1], ball->c +adj[k][0])) return 1;
     }
     return 0;
+}
+
+void update_slider_angle(ball_t *ball, int c) {
+    int hit = c - slider.start_x;
+    if (hit < 0) hit = 0;
+    if (hit > slider.length-1) hit = slider.length-1;
+
+    int a = 150 - (hit * 120) / (slider.length - 1);
+    if (a == 90) a = (ball->angle / 90 == 3) ? 75 : 105;
+    a += rand() % 11 - 5;
+    ball->angle = a;
 }
 
 
@@ -444,14 +461,7 @@ int is_occupied(int r, int c) {
 int travel_ball(ball_t *ball) {
     // breakout slider reflection
     if (detect_slider_collision(ball)) {
-        int hit = ball->c - slider.start_x;
-        if (hit < 0) hit = 0;
-        if (hit > slider.length-1) hit = slider.length-1;
-
-        int a = 150 - (hit * 120) / (slider.length - 1);   
-        if (a == 90) a = (ball->angle / 90 == 3) ? 75 : 105;
-        a += rand() % 11 - 5; 
-        ball->angle = a;
+        update_slider_angle(ball, ball->c);
     } else {
         int adj[3][2];
         get_adj_cell(ball, adj);
@@ -479,8 +489,9 @@ int travel_ball(ball_t *ball) {
     calculate_next_pos(ball->angle, ball->speed, &y_hypo, &x_hypo);
 
     int r_hypo = round(y_hypo), c_hypo = round(x_hypo);
-    int clipped = is_occupied(r_hypo,c_hypo);
-    if (clipped) {
+    int clipped = 0;
+    if (is_occupied(r_hypo,c_hypo)) {
+        clipped = 1;
         if (!can_break(ball, r_hypo, c_hypo)) ball->bounce_tolerance = -1;
         else {
             cell_t *cell = &screen[r_hypo][c_hypo];
@@ -490,15 +501,20 @@ int travel_ball(ball_t *ball) {
             play_sound(SFX_BREAK);
         }
         update_ball_angle(ball, 0, 0, 1);
+    } else if (is_slider(r_hypo,c_hypo)) {
+        clipped = 1;
+        update_slider_angle(ball, c_hypo);
+    }
 
+    if (clipped) {
         y_hypo = ball->y;
         x_hypo = ball->x;
         calculate_next_pos(ball->angle, ball->speed, &y_hypo, &x_hypo);
         r_hypo = round(y_hypo);
         c_hypo = round(x_hypo);
-    } 
+    }
 
-    int clipped_again= is_occupied(r_hypo,c_hypo);
+    int clipped_again = is_occupied(r_hypo,c_hypo) || is_slider(r_hypo,c_hypo);
     if (!clipped_again) {
         ball->y = y_hypo;
         ball->x = x_hypo;
