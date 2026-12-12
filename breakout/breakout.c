@@ -57,7 +57,9 @@ int alive_balls = STARTING_BALL_COUNT;
 const int slider_length = 8;
 slider_t slider = {.length = slider_length, .start_x = W/2-slider_length/2, .y = H-3};
 _Atomic char user_input = ' ';
+const char* ansi_home_sequence = "\033[H";
 const char* ansi_clear_sequence = "\033[2J\033[H";
+
 int reveal_diag = 1 << 30;
 
 int tick();
@@ -66,6 +68,7 @@ void teardown();
 void game_engine();
 
 void clear_screen();
+void refresh_screen();
 void reveal_board();
 void print_title_card();
 void render_game_over();
@@ -141,7 +144,7 @@ void teardown() {
     stop_music();
     printf("\033[?1003l\033[?1006l");
     system("stty sane");
-    clear_screen();
+    
 }
 
 void init_ball(ball_t *ball) {
@@ -189,6 +192,7 @@ void print_title_card() {
 
 void game_engine() {
     while (1) {
+        clear_screen();
         while (1) {
             render_main_menu();
             char key = atomic_exchange(&user_input, ' ');
@@ -197,7 +201,9 @@ void game_engine() {
                 init_board(key - '0');
                 break;
             }
+            refresh_screen();
         }
+        clear_screen();
         alive_balls = STARTING_BALL_COUNT;
         for (int i=0; i<alive_balls; i++) {
             init_ball(&balls[i]);
@@ -213,19 +219,22 @@ void game_engine() {
                 stop_music();
                 play_sound(SFX_LOSE);  
                 usleep(500000);
+                clear_screen();
                 while (1) {
                     render_game_over();
                     char key = atomic_exchange(&user_input, ' ');
-                    if (key == 'q') return;
+                    if (key == 'q') { clear_screen(); return;}
                     else if (key == 'z') break;
+                    refresh_screen();
                 }
+                clear_screen();
                 slider.start_x = W/2 - slider.length/2;
                 start_music();
                 break;
             }
             if (status==2) break;
             usleep(20000);
-            clear_screen();
+            refresh_screen();
         }
     }
 }
@@ -235,7 +244,7 @@ void render_game_over() {
     frame++;
     const int inner = 72;   
 
-    clear_screen();
+    
     printf("\n");
     int row = 0;
     printf("\033[1;38;2;255;90;90m");
@@ -258,6 +267,9 @@ void render_game_over() {
     usleep(20000);
 }
 
+void refresh_screen() {
+    printf("%s", ansi_home_sequence);
+}
 void clear_screen() {
     printf("%s", ansi_clear_sequence);
 }
@@ -276,7 +288,7 @@ void render_main_menu() {
     frame++;
     const int inner = 65;   
 
-    clear_screen();
+    
     printf("\n");
     print_title_card();
     printf("\n\033[2;90m%*s\033[0m\n", 55, helper);
@@ -328,7 +340,7 @@ void render_game(ball_t balls[], int ball_count) {
 
 void reveal_board() {
     for (reveal_diag = 0; reveal_diag <= H + W + 2; reveal_diag++) {
-        clear_screen();
+        
         render_game(balls, alive_balls);
         usleep(8000);
     }
