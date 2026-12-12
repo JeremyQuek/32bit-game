@@ -17,6 +17,7 @@
 
 const int W=70,H=50;
 cell_t screen[H][W];
+char* diff_matrix[H][W];
 
 const int quadrant_delta[4][2] = {
     {1,-1},
