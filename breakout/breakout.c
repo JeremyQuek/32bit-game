@@ -143,8 +143,9 @@ void setup() {
 void teardown() {
     stop_music();
     printf("\033[?1003l\033[?1006l");
+    printf("\033[2J\033[3J\033[H");
+    fflush(stdout);
     system("stty sane");
-    
 }
 
 void init_ball(ball_t *ball) {
@@ -215,6 +216,7 @@ void game_engine() {
             int status = tick();
             if (status==-1) return;
             if (status==0) {
+                refresh_screen();
                 tick();
                 stop_music();
                 play_sound(SFX_LOSE);  
@@ -223,7 +225,7 @@ void game_engine() {
                 while (1) {
                     render_game_over();
                     char key = atomic_exchange(&user_input, ' ');
-                    if (key == 'q') { clear_screen(); return;}
+                    if (key == 'q') return;
                     else if (key == 'z') break;
                     refresh_screen();
                 }
@@ -339,11 +341,12 @@ void render_game(ball_t balls[], int ball_count) {
 }
 
 void reveal_board() {
-    for (reveal_diag = 0; reveal_diag <= H + W + 2; reveal_diag++) {
-        
+    for (reveal_diag = 0; reveal_diag <= H + W + 2; reveal_diag += 2) {
+        refresh_screen();
         render_game(balls, alive_balls);
         usleep(8000);
     }
+    refresh_screen();
 }
 
 void calculate_next_pos(int angle, double speed, double *y, double *x) {
@@ -467,6 +470,7 @@ void update_ball_angle(ball_t *ball, int hit_h, int hit_v, int hit_d) {
 }
 
 int is_occupied(int r, int c) {
+    if (r>H-1) return 0;
     return (r>=0 && c>=0 && c<=W-1 && screen[r][c].type==E.type) ? 0:1;
 }
 
